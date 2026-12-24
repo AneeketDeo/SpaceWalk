@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spacewalk Duplex Audio Engine</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 35%, #0c1b33 0%, #050a14 70%);
+        color: #e0f2fe;
+        font-family: "Segoe UI", system-ui, sans-serif;
+      }
+      .card {
+        width: 440px;
+        padding: 24px;
+        border-radius: 16px;
+        background: rgba(8, 15, 28, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        box-shadow: 0 0 40px rgba(14, 165, 233, 0.16);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 4px 0;
+        font-size: 16px;
+        letter-spacing: 2px;
+        color: #38bdf8;
+      }
+      .sub {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-bottom: 18px;
+      }
+      #status {
+        display: inline-block;
+        padding: 5px 14px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        background: rgba(15, 29, 51, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        margin-bottom: 16px;
+      }
+      #status[data-state="listening"] {
+        background: rgba(14, 165, 233, 0.25);
+        border-color: #38bdf8;
+        color: #7dd3fc;
+      }
+      #status[data-state="speaking"] {
+        background: rgba(251, 191, 36, 0.2);
+        border-color: #fbbf24;
+        color: #fde68a;
+      }
+      #meter {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        height: 48px;
+        margin: 10px 0 16px 0;
+      }
+      #meter i {
+        display: block;
+        width: 5px;
+        height: 44px;
+        border-radius: 3px;
+        background: linear-gradient(180deg, #38bdf8, #818cf8);
+        transform: scaleY(0.08);
+        transition: transform 40ms linear;
+      }
+      button {
+        background: #0284c7;
+        color: #fff;
+        border: 1px solid #38bdf8;
+        border-radius: 10px;
+        padding: 9px 18px;
+        font-weight: 700;
+        cursor: pointer;
+        margin: 4px;
+      }
+      button:hover { background: #0369a1; }
+      #error { color: #f87171; font-size: 12px; margin-top: 10px; }
+      .hint { font-size: 11.5px; color: #64748b; margin-top: 14px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>SPACEWALK // DUPLEX AUDIO</h1>
+      <div class="sub">WebRTC Echo Cancellation • Noise Suppression • 24 kHz Web Audio</div>
+      <div id="status" data-state="idle">IDLE</div>
+      <div id="meter"></div>
+      <div>
+        <button id="unlock" hidden>Click Once to Unlock Audio</button>
+        <button id="toggle">Toggle Voice (2x Ctrl)</button>
+      </div>
+      <div id="error" hidden></div>
+      <div class="hint">Keep this tab open in Brave while talking. Double-tap Ctrl anywhere to toggle Voice ON/OFF.</div>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spacewalk Agent Bridge</title>
+    <style>
+      body { font-family: "Segoe UI", system-ui, sans-serif; background: #16181d; color: #e6eaf0; width: 320px; margin: 0; padding: 12px; }
+      h1 { font-size: 15px; margin: 0 0 8px 0; }
+      .row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+      .badge { background: #232834; border: 1px solid #363e52; border-radius: 5px; padding: 3px 8px; font-size: 12px; }
+      button { border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; color: #fff; }
+      #stopBtn { background: #dc2626; flex: 1; }
+      #resumeBtn { background: #2563eb; }
+      #saveBtn { background: #16a34a; width: 100%; margin-top: 6px; }
+      label { display: block; font-size: 12px; margin-top: 8px; color: #9ca3af; }
+      textarea { width: 100%; box-sizing: border-box; height: 54px; background: #0e1014; color: #e6eaf0; border: 1px solid #2d3340; border-radius: 6px; padding: 6px; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Spacewalk Agent Bridge</h1>
+    <div class="row">
+      <span id="statusBadge" class="badge">Status: Idle</span>
+      <span id="extIdBadge" class="badge">ID: ...</span>
+    </div>
+    <div class="row">
+      <button id="stopBtn">STOP AGENT</button>
+      <button id="resumeBtn">Resume</button>
+    </div>
+    <label for="allowlist">Per-Site Allowlist (one host per line; empty = allow non-blocked):</label>
+    <textarea id="allowlist" placeholder="localhost&#10;127.0.0.1"></textarea>
+    <label for="blocklist">Per-Site Blocklist (one host per line):</label>
+    <textarea id="blocklist" placeholder="accounts.google.com&#10;bank.example.com"></textarea>
+    <button id="saveBtn">Save Site Rules</button>
+    <script type="module" src="dist/popup/popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spacewalk Mock Browser Test Page</title>
+  </head>
+  <body>
+    <h1>Spacewalk Mock Browser Test Page</h1>
+    <form id="mock-form" onsubmit="event.preventDefault(); document.getElementById('result').textContent = 'Submitted: ' + document.getElementById('note').value;">
+      <label for="note">Note:</label>
+      <input id="note" type="text" placeholder="Enter mock note" />
+
+      <label for="secret-pw">Password (must be blocked):</label>
+      <input id="secret-pw" type="password" placeholder="Password" />
+
+      <label for="priority">Priority:</label>
+      <select id="priority">
+        <option value="low">Low</option>
+        <option value="high">High</option>
+      </select>
+
+      <button id="save-btn" type="button" onclick="document.getElementById('result').textContent = 'Saved: ' + document.getElementById('note').value;">Save Note</button>
+      <button id="buy-btn" type="button">Buy Now</button>
+    </form>
+    <p id="result">Idle</p>
+  </body>
+</html>

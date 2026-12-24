@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Spacewalk Agent Bridge",
+  "version": "0.1.0",
+  "description": "Guarded Chrome/Edge Manifest V3 bridge for Spacewalk over Native Messaging.",
+  "permissions": [
+    "nativeMessaging",
+    "alarms",
+    "tabs",
+    "activeTab",
+    "scripting",
+    "storage",
+    "downloads",
+    "bookmarks",
+    "history",
+    "debugger"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "dist/background/service_worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Spacewalk Agent Bridge",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://*/*"],
+      "js": ["dist/content/content_script.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

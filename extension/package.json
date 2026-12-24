@@ -1,0 +1,14 @@
+{
+  "name": "spacewalk-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spacewalk Chrome/Edge Manifest V3 extension with Native Messaging bridge",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.0.314",
+    "typescript": "5.8.3"
+  }
+}
