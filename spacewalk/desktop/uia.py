@@ -358,6 +358,76 @@ class DesktopTools:
                 bbox=bbox,
             )
 
+    def focus_window(self, window_handle: int) -> dict[str, Any]:
+        """Restore (if minimized) and bring a background Windows window to the foreground."""
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        hwnd = int(window_handle)
+        if not user32.IsWindow(hwnd):
+            raise LookupError(f"Window handle {hwnd} does not exist.")
+
+        # Restore if minimized (SW_RESTORE = 9)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
+        else:
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+
+        # Attach thread input briefly so Windows allows SetForegroundWindow reliably
+        fg = user32.GetForegroundWindow()
+        fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        cur_tid = kernel32.GetCurrentThreadId()
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            user32.BringWindowToTop(hwnd)
+            ok = bool(user32.SetForegroundWindow(hwnd))
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+        time.sleep(0.15)
+        return {"focused": ok, "window_handle": hwnd}
+
+    def press_hotkey(self, keys: list[str]) -> dict[str, Any]:
+        """Send a key or key chord (e.g. ['ctrl', 'v'], ['enter']) to the foreground window."""
+        vk_map: dict[str, int] = {
+            "ctrl": 0x11,
+            "control": 0x11,
+            "alt": 0x12,
+            "shift": 0x10,
+            "win": 0x5B,
+            "enter": 0x0D,
+            "return": 0x0D,
+            "tab": 0x09,
+            "esc": 0x1B,
+            "escape": 0x1B,
+            "space": 0x20,
+            "backspace": 0x08,
+            "delete": 0x2E,
+            "up": 0x26,
+            "down": 0x28,
+            "left": 0x25,
+            "right": 0x27,
+        }
+        vks: list[int] = []
+        for k in keys:
+            kl = k.strip().lower()
+            if kl in vk_map:
+                vks.append(vk_map[kl])
+            elif len(kl) == 1 and kl.isalnum():
+                vks.append(ord(kl.upper()))
+            else:
+                raise ValueError(f"Unsupported key '{k}'")
+
+        user32 = ctypes.windll.user32
+        for vk in vks:
+            user32.keybd_event(vk, 0, 0, 0)
+            time.sleep(0.015)
+        for vk in reversed(vks):
+            user32.keybd_event(vk, 0, 0x0002, 0)  # KEYEVENTF_KEYUP
+            time.sleep(0.015)
+        return {"pressed": keys}
+
     def click(self, window_handle: int, element_id: str, button: str = "left") -> dict[str, Any]:
         """Invoke or click a Windows UI Automation control (or Gemini visual-grounding point)."""
         # Support Gemini's native visual grounding format {"point": [y, x]}
@@ -445,6 +515,14 @@ def register_desktop_tools(executor: GuardedExecutor, desktop: DesktopTools) -> 
     executor.register_handler(
         "desktop_list_windows",
         lambda _args: {"windows": [w.model_dump() for w in desktop.list_windows()]},
+    )
+    executor.register_handler(
+        "desktop_focus_window",
+        lambda args: desktop.focus_window(window_handle=args["window_handle"]),
+    )
+    executor.register_handler(
+        "desktop_press_hotkey",
+        lambda args: desktop.press_hotkey(keys=args["keys"]),
     )
     executor.register_handler(
         "desktop_read_tree",

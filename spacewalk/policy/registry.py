@@ -111,6 +111,16 @@ class HistorySearchArgs(BaseModel):
     max_results: int = Field(default=20, ge=1, le=100)
 
 
+class DesktopFocusWindowArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    window_handle: int
+
+
+class DesktopHotkeyArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    keys: list[str] = Field(min_length=1, max_length=4)
+
+
 class DesktopReadTreeArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     window_handle: int | None = None
@@ -366,6 +376,22 @@ def build_default_registry() -> ToolRegistry:
             required_capabilities=tc,
             risk_level=RiskLevel.READ_ONLY,
             action_category="desktop_read",
+        ),
+        ToolSpec(
+            name="desktop_focus_window",
+            description="Restore and bring a background Windows application window (e.g. WhatsApp, Brave) to the foreground",
+            args_schema=DesktopFocusWindowArgs,
+            required_capabilities=tc,
+            risk_level=RiskLevel.INTERACT,
+            action_category="desktop_interact",
+        ),
+        ToolSpec(
+            name="desktop_press_hotkey",
+            description="Press a keyboard shortcut on the focused Windows app (e.g. ['ctrl', 'f'], ['enter'], ['ctrl', 'v'])",
+            args_schema=DesktopHotkeyArgs,
+            required_capabilities=tc,
+            risk_level=RiskLevel.INTERACT,
+            action_category="desktop_interact",
         ),
         ToolSpec(
             name="desktop_read_tree",

@@ -149,9 +149,41 @@ def run_service(*, dry_run: bool = False) -> None:
             "stderr": (proc.stderr or "")[:2000],
         }
 
+    def _send_message_handler(args: dict[str, Any]) -> dict[str, Any]:
+        """Paste and send an approved message into the focused/target desktop chat window."""
+        target_desc = str(args.get("target_description", ""))
+        payload = str(args.get("payload_summary", "")).strip()
+        if not payload:
+            raise ValueError("payload_summary cannot be empty when sending a message.")
+
+        # If target_description names an open app (e.g. WhatsApp), focus it first
+        target_lower = target_desc.lower()
+        for win in desktop.list_windows():
+            if not win.is_private and not win.is_elevated:
+                title_l = win.title.lower()
+                app_l = win.app_name.lower()
+                if ("whatsapp" in target_lower and ("whatsapp" in title_l or "whatsapp" in app_l)):
+                    desktop.focus_window(win.window_handle)
+                    break
+
+        # Copy payload to Windows clipboard and paste + press Enter
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $input"],
+            input=payload,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        time.sleep(0.1)
+        desktop.press_hotkey(["ctrl", "v"])
+        time.sleep(0.1)
+        desktop.press_hotkey(["enter"])
+        return {"sent": True, "target": target_desc, "length": len(payload)}
+
     executor.register_handler("screenshot", _screenshot_handler)
     executor.register_handler("wait", _wait_handler)
     executor.register_handler("run_shell", _shell_handler)
+    executor.register_handler("send_message", _send_message_handler)
     executor.register_handler(
         "mute_voice",
         lambda args: (
