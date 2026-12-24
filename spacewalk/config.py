@@ -18,6 +18,8 @@ DEFAULT_PRIVATE_APPS: tuple[str, ...] = (
     "credential manager",
     "cmdkey",
     "authy",
+    "keychain access",
+    "passwords",
 )
 
 DEFAULT_PRIVATE_SITES: tuple[str, ...] = (

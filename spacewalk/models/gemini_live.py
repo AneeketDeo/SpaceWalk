@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import sys
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
@@ -43,9 +44,11 @@ GEMINI_LIVE_CAPABILITIES: frozenset[Capability] = frozenset(
     }
 )
 
+_OS_LABEL = "macOS" if sys.platform == "darwin" else "Windows"
+
 SPACEWALK_SYSTEM_INSTRUCTION = (
-    "You are Spacewalk, a hands-free Windows computer-use assistant with direct screen vision, desktop UI Automation, "
-    "and full Brave/Chrome browser extension control. "
+    f"You are Spacewalk, a hands-free {_OS_LABEL} computer-use assistant with direct screen vision, desktop accessibility automation, "
+    "and full Brave/Chrome/Edge browser extension control. "
     "You CAN see the user's screen via live screen frames and your browser/desktop tools. "
     "NEVER repeat a failing action or apologize repeatedly—if an action fails twice, STOP immediately and tell the user in ONE short sentence. "
     "For browser tasks, ALWAYS use the direct browser extension tools first: "

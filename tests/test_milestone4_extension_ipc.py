@@ -36,8 +36,13 @@ from spacewalk.policy.executor import GuardedExecutor
 
 
 def test_user_sid_and_sddl_restrict_pipe_to_current_user() -> None:
+    import sys
+
     sid = get_current_user_sid()
-    assert sid.startswith("S-1-")
+    if sys.platform == "win32":
+        assert sid.startswith("S-1-")
+    else:
+        assert sid.startswith("uid-")
     sddl = build_user_only_sddl(sid)
     assert sddl == f"D:P(A;;GA;;;{sid})"
 

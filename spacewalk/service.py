@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import signal
 import subprocess
 import sys
 import threading
@@ -64,10 +65,11 @@ class _AsyncRuntime:
         self._thread.join(timeout=2.0)
 
 
-def run_service(*, dry_run: bool = False) -> None:
+def run_service(*, dry_run: bool = False, enable_fallback: bool = True) -> None:
     runtime_log_path = Path("audit/spacewalk_runtime.log")
     logger = setup_runtime_logging(runtime_log_path)
-    logger.info("Starting Spacewalk service (dry_run=%s)", dry_run)
+    logger.info("Starting Spacewalk service (dry_run=%s, enable_fallback=%s)", dry_run, enable_fallback)
+    cred_store_name = "macOS Keychain" if sys.platform == "darwin" else "Windows Credential Manager"
 
     enable_per_monitor_dpi_awareness()
     config = SpacewalkConfig(
@@ -154,8 +156,13 @@ def run_service(*, dry_run: bool = False) -> None:
 
     def _shell_handler(args: dict[str, Any]) -> dict[str, Any]:
         cmd = str(args["command"])
+        shell_argv = (
+            ["powershell", "-NoProfile", "-Command", cmd]
+            if sys.platform == "win32"
+            else ["/bin/zsh", "-c", cmd]
+        )
         proc = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", cmd],
+            shell_argv,
             cwd=args.get("working_dir") or None,
             capture_output=True,
             text=True,
@@ -184,16 +191,21 @@ def run_service(*, dry_run: bool = False) -> None:
                     desktop.focus_window(win.window_handle)
                     break
 
-        # Copy payload to Windows clipboard and paste + press Enter
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $input"],
-            input=payload,
-            text=True,
-            timeout=5,
-            check=True,
-        )
-        time.sleep(0.1)
-        desktop.press_hotkey(["ctrl", "v"])
+        # Copy payload to OS clipboard and paste + press Enter
+        if sys.platform == "darwin":
+            subprocess.run(["pbcopy"], input=payload, text=True, timeout=5, check=True)
+            time.sleep(0.1)
+            desktop.press_hotkey(["cmd", "v"])
+        else:
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $input"],
+                input=payload,
+                text=True,
+                timeout=5,
+                check=True,
+            )
+            time.sleep(0.1)
+            desktop.press_hotkey(["ctrl", "v"])
         time.sleep(0.1)
         desktop.press_hotkey(["enter"])
         return {"sent": True, "target": target_desc, "length": len(payload)}
@@ -296,10 +308,14 @@ def run_service(*, dry_run: bool = False) -> None:
         on_activity_change=lambda mode, detail: overlay.set_activity_safe(mode, detail) if overlay else None,
         self_healing=self_healing,
     )
-    fallback = OllamaFallbackClient(
-        executor=executor,
-        config=config,
-        settings=OllamaSettings(model="qwen3-vl:8b"),
+    fallback: OllamaFallbackClient | None = (
+        OllamaFallbackClient(
+            executor=executor,
+            config=config,
+            settings=OllamaSettings(model="qwen3-vl:8b"),
+        )
+        if enable_fallback
+        else None
     )
     router = ModelRouter(
         primary=primary,
@@ -379,8 +395,8 @@ def run_service(*, dry_run: bool = False) -> None:
                     overlay.set_status_safe("Connected (Full-Duplex Ready)")
                     return
 
-            # Fallback to local Ollama if reachable
-            if fallback.is_available():
+            # Fallback to local Ollama if enabled and reachable
+            if fallback is not None and fallback.is_available():
                 overlay.set_active_model_safe(fallback.active_model_id)
                 res, pause = await asyncio.to_thread(
                     fallback.send_text_turn, user_text, handover_state=task_state
@@ -394,11 +410,17 @@ def run_service(*, dry_run: bool = False) -> None:
                 return
 
             overlay.set_status_safe("Setup Needed")
-            overlay.append_log_safe(
-                "[SETUP] No Gemini API key stored and Ollama is not running. "
-                "Click 'Set API Key' above for gemini-4-live (chat + full-duplex voice), "
-                "or start Ollama & run 'ollama pull qwen3-vl:8b' for local fallback."
-            )
+            if fallback is None:
+                overlay.append_log_safe(
+                    "[SETUP] No Gemini API key stored (and Ollama fallback is disabled). "
+                    "Click 'Set API Key' above for gemini-4-live (chat + full-duplex voice)."
+                )
+            else:
+                overlay.append_log_safe(
+                    "[SETUP] No Gemini API key stored and Ollama is not running. "
+                    "Click 'Set API Key' above for gemini-4-live (chat + full-duplex voice), "
+                    "or start Ollama & run 'ollama pull qwen3-vl:8b' for local fallback."
+                )
         except Exception as exc:
             overlay.set_status_safe("Error")
             overlay.append_log_safe(f"[ERROR] {exc}")
@@ -416,7 +438,7 @@ def run_service(*, dry_run: bool = False) -> None:
         if primary is not None:
             primary._client = None
         if overlay is not None:
-            overlay.append_log("[KEY] Saved Gemini API key in Windows Credential Manager. Connecting...")
+            overlay.append_log(f"[KEY] Saved Gemini API key in {cred_store_name}. Connecting...")
         runtime.submit(_connect_duplex())
 
     double_ctrl = GlobalDoubleTapCtrlListener(
@@ -517,16 +539,19 @@ def run_service(*, dry_run: bool = False) -> None:
 
     if credentials.has_gemini_api_key():
         runtime.submit(_connect_duplex())
-    elif fallback.is_available():
+    elif fallback is not None and fallback.is_available():
         overlay.set_active_model(fallback.active_model_id)
         overlay.set_status("Ready (Ollama Local)")
         overlay.append_log("• Connected to local Ollama. Click 'Set API Key' for gemini-4-live full-duplex voice.")
     else:
         overlay.set_status("Click 'Set API Key' to connect")
         overlay.append_log(
-            "• Click 'Set API Key' above to enter your Gemini API key (saved in Windows Credential Manager) "
+            f"• Click 'Set API Key' above to enter your Gemini API key (saved in {cred_store_name}) "
             "and unlock free-form chat, screen control, and full-duplex voice!"
         )
+
+    # Allow Ctrl+C in terminal to cleanly quit the Qt event loop
+    signal.signal(signal.SIGINT, lambda *_args: app.quit())
 
     overlay.show()
     print(
@@ -560,8 +585,13 @@ def run_service(*, dry_run: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Spacewalk live full-duplex desktop service")
     parser.add_argument("--dry-run", action="store_true", help="Start with Dry-Run enabled")
+    parser.add_argument(
+        "--no-fallback",
+        action="store_true",
+        help="Disable local Ollama fallback completely (use Gemini Live only)",
+    )
     args = parser.parse_args()
-    run_service(dry_run=args.dry_run)
+    run_service(dry_run=args.dry_run, enable_fallback=not args.no_fallback)
 
 
 if __name__ == "__main__":

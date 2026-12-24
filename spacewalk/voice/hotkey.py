@@ -1,4 +1,4 @@
-"""Global double-tap Ctrl detector for toggling Spacewalk voice ON/OFF."""
+"""Global double-tap Ctrl detector for toggling Spacewalk voice ON/OFF (Windows & macOS)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,10 @@ _VK_CONTROL = 0x11
 _VK_LCONTROL = 0xA2
 _VK_RCONTROL = 0xA3
 _CTRL_VKS = frozenset({_VK_CONTROL, _VK_LCONTROL, _VK_RCONTROL})
+
+# macOS non-Ctrl keycodes to detect chords like Ctrl+C (0x00..0x7E excluding Ctrl 0x3B/0x3E)
+_MAC_CTRL_KEYCODES = frozenset({0x3B, 0x3E})
+_MAC_OTHER_KEYCODES = tuple(kc for kc in range(0x00, 0x7F) if kc not in _MAC_CTRL_KEYCODES)
 
 
 class DoubleTapCtrlDetector:
@@ -77,7 +81,7 @@ class DoubleTapCtrlDetector:
 
 
 class GlobalDoubleTapCtrlListener:
-    """Background Windows listener polling GetAsyncKeyState to trigger on double-tap Ctrl."""
+    """Background listener polling Win32 GetAsyncKeyState or macOS Quartz to trigger on double-tap Ctrl."""
 
     def __init__(
         self,
@@ -93,13 +97,19 @@ class GlobalDoubleTapCtrlListener:
         self._thread: threading.Thread | None = None
 
     def start(self) -> bool:
-        if sys.platform != "win32":
+        if sys.platform not in ("win32", "darwin"):
             return False
         if self._thread is not None and self._thread.is_alive():
             return True
+        if sys.platform == "darwin":
+            try:
+                import Quartz  # type: ignore[import-untyped]  # noqa: F401
+            except Exception:
+                return False
         self._stop_event.clear()
+        target = self._loop_win32 if sys.platform == "win32" else self._loop_darwin
         self._thread = threading.Thread(
-            target=self._loop, name="spacewalk-double-ctrl", daemon=True
+            target=target, name="spacewalk-double-ctrl", daemon=True
         )
         self._thread.start()
         return True
@@ -110,7 +120,7 @@ class GlobalDoubleTapCtrlListener:
             self._thread.join(timeout=1.5)
         self._thread = None
 
-    def _loop(self) -> None:
+    def _loop_win32(self) -> None:
         user32 = ctypes.windll.user32
         get_key = user32.GetAsyncKeyState
         # Check common printable/function/modifier VKs (excluding Ctrl itself) to filter chords like Ctrl+C
@@ -138,5 +148,44 @@ class GlobalDoubleTapCtrlListener:
                     self._on_double_tap()
                 except Exception:
                     pass
+
+            self._stop_event.wait(self._poll_interval_sec)
+
+    def _loop_darwin(self) -> None:
+        import Quartz  # type: ignore[import-untyped]
+
+        state_id = Quartz.kCGEventSourceStateCombinedSessionState
+        ctrl_mask = Quartz.kCGEventFlagMaskControl
+        other_mod_mask = (
+            Quartz.kCGEventFlagMaskShift
+            | Quartz.kCGEventFlagMaskAlternate
+            | Quartz.kCGEventFlagMaskCommand
+        )
+
+        while not self._stop_event.is_set():
+            try:
+                flags = Quartz.CGEventSourceFlagsState(state_id)
+                ctrl_down = bool(flags & ctrl_mask)
+                other_down = False
+                if ctrl_down:
+                    if flags & other_mod_mask:
+                        other_down = True
+                    else:
+                        for kc in _MAC_OTHER_KEYCODES:
+                            if Quartz.CGEventSourceKeyState(state_id, kc):
+                                other_down = True
+                                break
+
+                if self._detector.update(
+                    ctrl_pressed=ctrl_down,
+                    other_key_pressed=other_down,
+                    now=time.monotonic(),
+                ):
+                    try:
+                        self._on_double_tap()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
 
             self._stop_event.wait(self._poll_interval_sec)

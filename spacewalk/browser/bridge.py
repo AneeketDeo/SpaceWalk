@@ -51,16 +51,24 @@ BROWSER_TOOLS: tuple[str, ...] = (
 
 
 def find_brave_executable() -> Path | None:
-    """Locate Brave Browser on Windows if installed."""
-    candidates = [
-        Path(os.environ.get("LOCALAPPDATA", ""))
-        / "BraveSoftware"
-        / "Brave-Browser"
-        / "Application"
-        / "brave.exe",
-        Path(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"),
-        Path(r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe"),
-    ]
+    """Locate Brave Browser on Windows or macOS if installed."""
+    import sys
+
+    if sys.platform == "darwin":
+        candidates = [
+            Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+            Path.home() / "Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        ]
+    else:
+        candidates = [
+            Path(os.environ.get("LOCALAPPDATA", ""))
+            / "BraveSoftware"
+            / "Brave-Browser"
+            / "Application"
+            / "brave.exe",
+            Path(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"),
+            Path(r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        ]
     for path in candidates:
         if path.is_file():
             return path

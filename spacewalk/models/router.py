@@ -75,7 +75,7 @@ class ModelRouter:
         self,
         *,
         primary: GeminiLiveSession,
-        fallback: OllamaFallbackClient,
+        fallback: OllamaFallbackClient | None = None,
         base_backoff_sec: float = 2.0,
         max_backoff_sec: float = 60.0,
         primary_probe: PrimaryProbeFn | None = None,
@@ -97,7 +97,9 @@ class ModelRouter:
 
     @property
     def active_model(self) -> str:
-        return self.fallback.active_model_id if self._on_fallback else self.primary.active_model_id
+        if self._on_fallback and self.fallback is not None:
+            return self.fallback.active_model_id
+        return self.primary.active_model_id
 
     @property
     def is_on_fallback(self) -> bool:
@@ -132,7 +134,7 @@ class ModelRouter:
         handover: HandoverRecord | None = None
 
         # Check if backoff has elapsed and primary is healthy again -> switch back!
-        if self._on_fallback and now >= self._backoff_until:
+        if self._on_fallback and self.fallback is not None and now >= self._backoff_until:
             if await self._probe_primary_recovery():
                 prev_model = self.fallback.active_model_id
                 self._consecutive_primary_failures = 0
@@ -165,7 +167,7 @@ class ModelRouter:
         if not self._on_fallback:
             try:
                 prompt_for_primary = user_text
-                if switched_back and state.steps:
+                if switched_back and self.fallback is not None and state.steps:
                     completed = [f"{s.action_id}:{s.tool_name}" for s in state.steps]
                     prompt_for_primary = (
                         f"[HANDOVER FROM {self.fallback.active_model_id}] "
@@ -185,7 +187,7 @@ class ModelRouter:
                 # Spending cap is a user guardrail, not an outage -> do not silently bypass
                 raise
             except Exception as exc:
-                if not _is_failover_error(exc):
+                if self.fallback is None or not _is_failover_error(exc):
                     raise
                 self._consecutive_primary_failures += 1
                 delay = min(
@@ -211,6 +213,9 @@ class ModelRouter:
                     backoff_sec=delay,
                     completed_actions=len(handover.completed_action_ids),
                 )
+
+        if self.fallback is None:
+            raise RuntimeError("Primary model unavailable and fallback is disabled.")
 
         # Fallback (Ollama) with structured TaskState handover
         turn, pause_reason = await asyncio.to_thread(
