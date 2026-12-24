@@ -88,6 +88,23 @@ async function findYoutubeTab(preferredTabId?: number): Promise<chrome.tabs.Tab 
   return allTabs.find((t) => Boolean(t.url?.includes("youtube.com"))) ?? null;
 }
 
+async function resolveTabId(rawTabId: unknown): Promise<number> {
+  const num = rawTabId !== undefined && rawTabId !== null ? Number(rawTabId) : NaN;
+  if (Number.isFinite(num) && num > 0) {
+    try {
+      const existing = await chrome.tabs.get(num);
+      if (existing.id !== undefined) return existing.id;
+    } catch {
+      // Tab ID doesn't exist (e.g. model guessed tab_id=1) -> fall back to active tab
+    }
+  }
+  const active = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (active[0]?.id !== undefined) return active[0].id;
+  const anyActive = await chrome.tabs.query({ active: true });
+  if (anyActive[0]?.id !== undefined) return anyActive[0].id;
+  throw new Error("No active browser tab found.");
+}
+
 async function assertTabPermitted(tabId: number): Promise<chrome.tabs.Tab> {
   const tab = await chrome.tabs.get(tabId);
   const policy = await getSitePolicy();
@@ -157,31 +174,31 @@ async function handleCommand(cmd: AgentCommand): Promise<AgentResponse> {
       }
 
       case "reload_tab": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         await chrome.tabs.reload(tabId);
         return { id, ok: true, result: { reloaded_tab_id: tabId } };
       }
 
       case "go_back": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         await chrome.tabs.goBack(tabId);
         return { id, ok: true, result: { tab_id: tabId, direction: "back" } };
       }
 
       case "go_forward": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         await chrome.tabs.goForward(tabId);
         return { id, ok: true, result: { tab_id: tabId, direction: "forward" } };
       }
 
       case "duplicate_tab": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         const dup = await chrome.tabs.duplicate(tabId);
         return { id, ok: true, result: { duplicated_tab_id: dup?.id ?? null } };
       }
 
       case "mute_tab": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         const tab = await chrome.tabs.get(tabId);
         const muted = !Boolean(tab.mutedInfo?.muted);
         await chrome.tabs.update(tabId, { muted });
@@ -254,7 +271,7 @@ async function handleCommand(cmd: AgentCommand): Promise<AgentResponse> {
       }
 
       case "navigate": {
-        const tabId = Number(args.tab_id);
+        const tabId = await resolveTabId(args.tab_id);
         const url = String(args.url ?? "");
         const check = isSitePermitted(url, policy);
         if (!check.ok) return { id, ok: false, code: "SITE_BLOCKED", error: check.reason };
@@ -269,11 +286,7 @@ async function handleCommand(cmd: AgentCommand): Promise<AgentResponse> {
       case "select_option":
       case "press_key":
       case "scroll": {
-        let tabId = args.tab_id !== undefined && args.tab_id !== null ? Number(args.tab_id) : NaN;
-        if (!Number.isFinite(tabId)) {
-          const active = await chrome.tabs.query({ active: true, currentWindow: true });
-          tabId = active[0]?.id ?? -1;
-        }
+        const tabId = await resolveTabId(args.tab_id);
         const res = await sendToContent(tabId, { type: "SPACEWALK_TOOL", tool, args });
         return { id, ok: true, result: res };
       }

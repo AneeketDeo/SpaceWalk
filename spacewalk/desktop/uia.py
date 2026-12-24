@@ -104,17 +104,24 @@ def get_process_info(pid: int) -> tuple[str, bool]:
 
 
 def _parse_visual_point(element_id: str) -> tuple[int, int] | None:
-    """Parse Gemini visual-grounding point strings like '{\"point\":[x,y]}' into (x, y) 0..1000."""
+    """Parse visual-grounding coordinates like '{\"point\":[x,y]}', 'x=60, y=70', or '[60, 70]'."""
+    import re
+
     raw = element_id.strip()
-    if not raw.startswith("{"):
-        return None
-    try:
-        obj = json.loads(raw)
-        pt = obj.get("point")
-        if isinstance(pt, (list, tuple)) and len(pt) == 2:
-            return int(pt[0]), int(pt[1])
-    except Exception:
-        return None
+    if raw.startswith("{"):
+        try:
+            obj = json.loads(raw)
+            pt = obj.get("point")
+            if isinstance(pt, (list, tuple)) and len(pt) == 2:
+                return int(pt[0]), int(pt[1])
+        except Exception:
+            pass
+    m = re.search(r"(?i)x\s*[:=]\s*(\d+)\s*[, ]\s*y\s*[:=]\s*(\d+)", raw)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    m2 = re.fullmatch(r"[\[(]\s*(\d+)\s*,\s*(\d+)\s*[\])]", raw)
+    if m2:
+        return int(m2.group(1)), int(m2.group(2))
     return None
 
 
