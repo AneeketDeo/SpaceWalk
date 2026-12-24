@@ -14,6 +14,7 @@ from typing import Any
 from PySide6.QtWidgets import QApplication
 
 from spacewalk.agent.loop import TaskState
+from spacewalk.agent.self_healing import SelfHealingEngine
 from spacewalk.browser.bridge import BrowserBridge
 from spacewalk.config import SpacewalkConfig
 from spacewalk.desktop.display import (
@@ -23,6 +24,12 @@ from spacewalk.desktop.display import (
     list_monitors,
 )
 from spacewalk.desktop.uia import DesktopTools, register_desktop_tools
+from spacewalk.logging_setup import (
+    install_asyncio_exception_handler,
+    read_recent_runtime_logs,
+    setup_runtime_logging,
+)
+from spacewalk.memory.manager import MemoryManager
 from spacewalk.models.gemini_live import GeminiLiveSession, LiveSessionSettings
 from spacewalk.models.ollama_client import OllamaFallbackClient, OllamaSettings
 from spacewalk.models.router import ModelRouter
@@ -45,6 +52,7 @@ class _AsyncRuntime:
 
     def _run(self) -> None:
         asyncio.set_event_loop(self.loop)
+        install_asyncio_exception_handler(self.loop)
         self.loop.run_forever()
 
     def submit(self, coro: Any):
@@ -57,12 +65,22 @@ class _AsyncRuntime:
 
 
 def run_service(*, dry_run: bool = False) -> None:
+    runtime_log_path = Path("audit/spacewalk_runtime.log")
+    logger = setup_runtime_logging(runtime_log_path)
+    logger.info("Starting Spacewalk service (dry_run=%s)", dry_run)
+
     enable_per_monitor_dpi_awareness()
     config = SpacewalkConfig(
         audit_log_path=Path("audit/spacewalk_service.jsonl"),
         dry_run=dry_run,
     )
     audit = AuditLogger(config.audit_log_path)
+    memory = MemoryManager(db_path=Path("data/spacewalk_memory.db"))
+    memory.prune_expired_short_term()
+    self_healing = SelfHealingEngine(
+        memory=memory,
+        max_consecutive_failures=config.max_consecutive_failures,
+    )
     credentials = CredentialStore()
     runtime = _AsyncRuntime()
 
@@ -191,6 +209,41 @@ def run_service(*, dry_run: bool = False) -> None:
             or {"muted": True, "reason": str(args.get("reason", "user_watching_media"))}
         ),
     )
+    executor.register_handler(
+        "recall_memory",
+        lambda args: {
+            "matches": [
+                m.model_dump()
+                for m in memory.recall(
+                    str(args["query"]),
+                    tool_name=str(args.get("tool_name", "")),
+                    limit=int(args.get("limit", 5)),
+                )
+            ],
+            "stats": memory.stats(),
+        },
+    )
+    executor.register_handler(
+        "save_learned_fix",
+        lambda args: {
+            "saved": True,
+            "entry": self_healing.record_user_fix(
+                problem=str(args["problem"]),
+                fix_instruction=str(args["fix_instruction"]),
+                tool_name=str(args.get("tool_name", "")),
+                tags=list(args.get("tags") or ["user_fix"]),
+            ).model_dump(),
+        },
+    )
+    executor.register_handler(
+        "get_recent_logs",
+        lambda args: {
+            "log_path": str(runtime_log_path),
+            "lines": read_recent_runtime_logs(
+                runtime_log_path, max_lines=int(args.get("max_lines", 30))
+            ),
+        },
+    )
 
     def _enqueue_mic_chunk(pcm_bytes: bytes) -> None:
         def _put() -> None:
@@ -241,6 +294,7 @@ def run_service(*, dry_run: bool = False) -> None:
         on_audio_output=lambda pcm: voice.play_pcm(pcm) if voice else None,
         on_interrupted=lambda: voice.clear_playback_buffer() if voice else None,
         on_activity_change=lambda mode, detail: overlay.set_activity_safe(mode, detail) if overlay else None,
+        self_healing=self_healing,
     )
     fallback = OllamaFallbackClient(
         executor=executor,

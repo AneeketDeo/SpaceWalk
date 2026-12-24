@@ -8,6 +8,7 @@ build/
 .env
 logs/
 audit/
+data/
 config/voice_profile.json
 native_host/generated/
 node_modules/

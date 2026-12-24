@@ -155,6 +155,26 @@ class PressKeyArgs(BaseModel):
     key: str = Field(min_length=1, max_length=32)
 
 
+class RecallMemoryArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=300)
+    tool_name: str = Field(default="", max_length=64)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class SaveLearnedFixArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    problem: str = Field(min_length=3, max_length=300)
+    fix_instruction: str = Field(min_length=3, max_length=600)
+    tool_name: str = Field(default="", max_length=64)
+    tags: list[str] = Field(default_factory=list)
+
+
+class GetRecentLogsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    max_lines: int = Field(default=30, ge=5, le=200)
+
+
 class MuteVoiceArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(default="user_watching_media", max_length=256)
@@ -559,6 +579,30 @@ def build_default_registry() -> ToolRegistry:
             required_capabilities=tc,
             risk_level=RiskLevel.INTERACT,
             action_category="browser_interact",
+        ),
+        ToolSpec(
+            name="recall_memory",
+            description="Search Spacewalk's Long-Term and Short-Term memory for previously learned fixes and playbooks",
+            args_schema=RecallMemoryArgs,
+            required_capabilities=tc,
+            risk_level=RiskLevel.READ_ONLY,
+            action_category="memory",
+        ),
+        ToolSpec(
+            name="save_learned_fix",
+            description="Persist a user-instructed fix into Long-Term Memory so Spacewalk never repeats the same mistake",
+            args_schema=SaveLearnedFixArgs,
+            required_capabilities=tc,
+            risk_level=RiskLevel.INTERACT,
+            action_category="memory",
+        ),
+        ToolSpec(
+            name="get_recent_logs",
+            description="Read recent redacted runtime logs to diagnose errors cleanly",
+            args_schema=GetRecentLogsArgs,
+            required_capabilities=tc,
+            risk_level=RiskLevel.READ_ONLY,
+            action_category="diagnostics",
         ),
         ToolSpec(
             name="mute_voice",
