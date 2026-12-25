@@ -1,6 +1,6 @@
 # Spacewalk
 
-**Spacewalk** is a hands-free Windows computer-use agent with a Chrome/Edge/Brave Manifest V3 extension, a pure hovering holographic orb UI, **code-enforced security guardrails**, a **3-tier local SQLite FTS5 memory layer**, and a **two-part self-healing loop**. Powered primarily by **`gemini-4-live`** (Gemini Live API) with automatic **`ollama/qwen3-vl:8b`** fallback.
+**Spacewalk** is a hands-free **Windows & macOS** computer-use agent with a Chrome/Edge/Brave Manifest V3 extension, a pure hovering holographic orb UI, **code-enforced security guardrails**, a **3-tier local SQLite FTS5 memory layer**, and a **two-part self-healing loop**. Powered primarily by **`gemini-4-live`** (Gemini Live API) with optional **`ollama/qwen3-vl:8b`** fallback (can be disabled with `--no-fallback`).
 
 ---
 
@@ -62,9 +62,11 @@ See [extension/BROWSER_LIMITATIONS.md](extension/BROWSER_LIMITATIONS.md) for doc
 
 ## Requirements & Pinned Versions
 
-* **OS:** Windows 10/11 64-bit
-* **Python:** `3.12.14` managed via `uv` (`pyproject.toml` + `uv.lock`)
-  * `pydantic==2.14.4`, `pillow==13.0.0`, `google-genai==3.12.0`, `keyring==25.7.0`, `PySide6-Essentials==6.12.1`, `uiautomation==2.0.29`, `mss==10.2.0`, `requests==2.34.2`, `sounddevice==0.5.6`
+* **OS:** Windows 10/11 64-bit **or** macOS (Apple Silicon / Intel)
+* **Python:** `3.12` managed via `uv` (`pyproject.toml` + `uv.lock`)
+  * Cross-platform: `pydantic==2.14.4`, `pillow==13.0.0`, `google-genai==3.12.0`, `keyring==25.7.0`, `PySide6-Essentials==6.12.1`, `mss==10.2.0`, `requests==2.34.2`, `sounddevice==0.5.6`
+  * Windows-only: `uiautomation==2.0.29`
+  * macOS-only: `pyobjc-framework-Quartz`, `pyobjc-framework-Cocoa`, `pyobjc-framework-ApplicationServices`
   * Dev: `pytest==9.2.0`, `pytest-asyncio==1.5.0`
 * **Extension:** Node.js + TypeScript (`typescript@5.8.3`, `@types/chrome@0.0.314`)
 * **Fallback:** Ollama (`0.40.25+`), recommended local model `qwen3-vl:8b` (fits in 12 GB VRAM)
@@ -74,39 +76,41 @@ See [extension/BROWSER_LIMITATIONS.md](extension/BROWSER_LIMITATIONS.md) for doc
 ## Quick Start
 
 ### 1. Install Dependencies
-```powershell
-uv venv --python 3.12.14 .venv
+```bash
+uv venv --python 3.12 .venv
 uv sync
 ```
 
-### 2. Store Gemini API Key (Windows Credential Manager)
-```powershell
+### 2. Store Gemini API Key (Windows Credential Manager / macOS Keychain)
+```bash
 uv run python -m spacewalk.cli_m2_demo --set-key
 ```
 *(Or right-click the Spacewalk orb → **Set Gemini API Key**.)*
 
 ### 3. Build & Load the Browser Extension (Brave / Chrome / Edge)
-```powershell
+```bash
 cd extension
-npm.cmd install
-npm.cmd run build
+npm install
+npm run build
 ```
 1. Open `brave://extensions` (or `chrome://extensions` / `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select `extension/`.
-2. Register the allowlisted Native Messaging host with your exact 32-character Extension ID:
-```powershell
+2. Register the allowlisted Native Messaging host with your exact 32-character Extension ID (writes HKCU registry keys on Windows, or `~/Library/Application Support/.../NativeMessagingHosts/` on macOS):
+```bash
 uv run python -m native_host.install_host --extension-id <YOUR_32_CHAR_EXTENSION_ID> --register
 ```
 3. Click **Reload (↻)** on the extension card.
 
 ### 4. Launch Spacewalk
-Double-click **`run_spacewalk.bat`** (windowless launch via `.venv\Scripts\pythonw.exe`) or run:
-```powershell
-uv run python -m spacewalk.service
-```
-*(Optional: place a shortcut to `run_spacewalk.bat` inside `Win+R` → `shell:startup` to auto-start with Windows.)*
+* **Windows:** Double-click **`run_spacewalk.bat`** or run `uv run python -m spacewalk.service`
+* **macOS:** Run `./run_spacewalk.sh` or `uv run python -m spacewalk.service`
+* **Gemini-only (disable Ollama fallback completely):**
+  ```bash
+  uv run python -m spacewalk.service --no-fallback
+  ```
+* **macOS Permissions:** Grant **Screen Recording**, **Accessibility**, and **Microphone** permissions to your terminal app (e.g., Terminal / iTerm / IDE) in **System Settings → Privacy & Security**.
 
 ### 5. Local Ollama Fallback (Optional)
-```powershell
+```bash
 ollama pull qwen3-vl:8b
 ```
 

@@ -252,3 +252,21 @@ async def test_fallback_pauses_when_lacking_required_capability_and_respects_spe
     router = ModelRouter(primary=primary, fallback=text_only)
     with pytest.raises(SpendCapExceededError):
         await router.send_turn("Should stop at spend cap")
+
+
+@pytest.mark.asyncio
+async def test_router_with_disabled_fallback_raises_primary_error(tmp_path: Path) -> None:
+    cfg = SpacewalkConfig(audit_log_path=tmp_path / "m5_nofb.jsonl")
+    executor = GuardedExecutor(config=cfg, audit_logger=AuditLogger(cfg.audit_log_path))
+
+    @asynccontextmanager
+    async def failing_factory(_m: str, _c: Any):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+        yield  # pragma: no cover
+
+    primary = GeminiLiveSession(executor=executor, config=cfg, session_factory=failing_factory)
+    router = ModelRouter(primary=primary, fallback=None)
+    assert router.active_model == GEMINI_4_LIVE_MODEL
+    with pytest.raises(RuntimeError, match="429"):
+        await router.send_turn("Hello without fallback")
+    assert router.is_on_fallback is False

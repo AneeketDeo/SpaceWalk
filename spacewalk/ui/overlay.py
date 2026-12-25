@@ -6,6 +6,7 @@ Right-click the hovering circle to open the Settings & Control drawer. Left-clic
 from __future__ import annotations
 
 import math
+import sys
 import threading
 from collections.abc import Callable
 
@@ -142,7 +143,8 @@ class SettingsDialog(QDialog):
         row_ctrl.addWidget(stop_btn)
         layout.addLayout(row_ctrl)
 
-        key_btn = QPushButton("Set Gemini API Key (Windows Credential Manager)")
+        cred_store_name = "macOS Keychain" if sys.platform == "darwin" else "Windows Credential Manager"
+        key_btn = QPushButton(f"Set Gemini API Key ({cred_store_name})")
         key_btn.setObjectName("primaryBtn")
         key_btn.clicked.connect(on_set_api_key)
         layout.addWidget(key_btn)
@@ -251,9 +253,16 @@ class SpacewalkOverlay(QWidget):
         self._ambient_db = 14
 
         self.setWindowTitle("Spacewalk")
-        self.setWindowFlags(
-            Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-        )
+        if sys.platform == "darwin":
+            # Avoid Qt.Tool on macOS: NSPanel defaults to hidesOnDeactivate=YES, making the orb vanish when clicking other apps
+            self.setWindowFlags(
+                Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+            )
+            self.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
+        else:
+            self.setWindowFlags(
+                Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+            )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(230, 230)
         self.setToolTip("Spacewalk AI — Drag to move • Right-click for Settings • 2x Ctrl for Voice")
@@ -346,6 +355,28 @@ class SpacewalkOverlay(QWidget):
 
         if on_submit is not None:
             self.user_submitted.connect(on_submit)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if sys.platform == "darwin":
+            try:
+                from AppKit import (  # type: ignore[import-untyped]
+                    NSApp,
+                    NSFloatingWindowLevel,
+                    NSWindowCollectionBehaviorCanJoinAllSpaces,
+                    NSWindowCollectionBehaviorFullScreenAuxiliary,
+                )
+
+                for ns_win in NSApp.windows() or []:
+                    if ns_win.title() == self.windowTitle():
+                        ns_win.setHidesOnDeactivate_(False)
+                        ns_win.setLevel_(NSFloatingWindowLevel)
+                        ns_win.setCollectionBehavior_(
+                            NSWindowCollectionBehaviorCanJoinAllSpaces
+                            | NSWindowCollectionBehaviorFullScreenAuxiliary
+                        )
+            except Exception:
+                pass
 
     # --- Telemetry & Animation ---
 
@@ -585,8 +616,13 @@ class SpacewalkOverlay(QWidget):
         self.settings_dialog.activateWindow()
 
     def _handle_quit(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
         self.settings_dialog.close()
         self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def _handle_submit(self) -> None:
         text = self.input_box.text().strip()
@@ -604,10 +640,11 @@ class SpacewalkOverlay(QWidget):
         self.spend_cap_changed.emit(new_cap)
 
     def _handle_set_api_key(self) -> None:
+        cred_store_name = "macOS Keychain" if sys.platform == "darwin" else "Windows Credential Manager"
         key, ok = QInputDialog.getText(
             self,
             "Spacewalk — Gemini API Key",
-            "Enter Gemini API key (saved securely in Windows Credential Manager):",
+            f"Enter Gemini API key (saved securely in {cred_store_name}):",
             QLineEdit.Password,
         )
         if ok and key.strip():
